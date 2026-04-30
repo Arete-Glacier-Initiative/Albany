@@ -11,7 +11,7 @@ ANONYMOUS:
     Compute Sensitivities: true
     Side Name: SideSetX
     Response Functions:
-      Number Of Responses: 1
+      Number Of Responses: 2
       Response 0:
         Type: Sum Of Responses
         Number Of Responses: 2
@@ -19,7 +19,7 @@ ANONYMOUS:
           Scaling: 0.5
           Name: Squared L2 Difference Source ST Target PST
           Source Field Name: prior_sample
-          Field Rank: Scalar
+          Field Rank: Vector
           Target Field Name: target_field
         Response 1: 
           Scaling: 5.0e-4
@@ -28,6 +28,13 @@ ANONYMOUS:
           #Side Set Name: basalside
           Field Rank: Scalar
           Target Value: 0.0
+      Response 1: 
+        Scaling: 5.0e-4
+        Name: Squared L2 Difference Source PST Target PST
+        Source Field Name: weighted_normal_sample
+        #Side Set Name: basalside
+        Field Rank: Scalar
+        Target Value: 0.0
     Dirichlet BCs: {}
     Neumann BCs: {}
     Parameters:
@@ -46,9 +53,34 @@ ANONYMOUS:
       Use AD for Hessian-vector products (default): false
       Residual:
         Use AD for Hessian-vector products (default): true
-      Response 0:
+      Response 1:
         Use AD for Hessian-vector products (default): true
         Reconstruct H_pp: true
+        Parameter 0:
+          Reconstruct H_pp using Hessian-vector products: true
+          H_pp Solver:
+            Linear Solver Type: Belos
+            Linear Solver Types:
+              Belos:
+                Solver Type: Block GMRES
+                Solver Types:
+                  Block GMRES:
+                    Maximum Iterations: 200
+                    Convergence Tolerance: 1e-7
+                    Num Blocks: 200
+                    Output Frequency: 20
+                    Output Style: 1
+                    Verbosity: 33
+                VerboseObject:
+                  Verbosity Level: medium
+            Preconditioner Type: Ifpack2
+            Preconditioner Types:
+              Ifpack2:
+                Overlap: 0
+                Prec Type: RILUK
+                Ifpack2 Settings: 
+                  Amesos2: {}
+                  Amesos2 solver name: klu
   Discretization:
     1D Elements: 199
     2D Elements: 1
@@ -62,11 +94,12 @@ ANONYMOUS:
         Field Name: weighted_normal_sample
         Field Type: Node Scalar
         Field Origin: File
-        File Name: zlofi_opt.ascii
+        File Name: ../AsciiMeshes/HDSA_AdvDiff/p_opt.ascii
         #Field Value: 100.0
       Field 1:
         Field Name: target_field
-        Field Type: Node Scalar
+        Field Type: Node Vector
+        Vector Dim: 1
         Field Origin: File
         #File Name: param_opt.ascii
         Field Expression: ['50.0 - 30.0 * (x - 0.5)^2']
@@ -102,15 +135,15 @@ ANONYMOUS:
           Matrix Types:
             Hessian Of Response:
               Lump Matrix: true
-              Response Index: 0
+              Response Index: 1
         
-              #Custom Secant: 
-              #Type: Limited-Memory BFGS
-              #Maximum Storage: 50
-              #Initialization Type: Hessian Of Response
-              #Initialization Types:
-              #Hessian Of Response:
-              #Response Index: 0
+        Custom Secant: 
+          Type: Limited-Memory BFGS
+          Maximum Storage: 50
+          Initialization Type: Hessian Of Response
+          Initialization Types:
+            Hessian Of Response:
+              Response Index: 1
 
         ROL Options:
    
@@ -129,7 +162,7 @@ ANONYMOUS:
               Use as Preconditioner: true
               Use as Hessian: false
               Maximum Storage: 50
-              Use Default Scaling: false
+              Use Default Scaling: true
               Initial Hessian Scale: 1.0
             
             Krylov:

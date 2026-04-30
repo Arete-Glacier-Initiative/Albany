@@ -36,7 +36,7 @@ ANONYMOUS:
         Scaling: 0.5
         Name: Squared L2 Difference Source ST Target PST
         Source Field Name: prior_sample
-        Field Rank: Scalar
+        Field Rank: Vector
         Target Field Name: target_field
       Response 1:  #regularization term
         Scaling Coefficient: 0.5
@@ -271,17 +271,20 @@ ANONYMOUS:
       Field 1:
         Field Name: solution_opt
         Field Origin: File
-        Field Type: Node Scalar
+        Field Type: Node Vector
+        Vector Dim: 1
         Field Expression: ['(1.0 + x)^3']
       Field 2:
         Field Name: solution_diff_sample_0
         Field Origin: File
-        Field Type: Node Scalar
+        Field Type: Node Vector
+        Vector Dim: 1
         Field Expression: ['0.2*(1.0 + x)^2']
       Field 3:
         Field Name: solution_diff_sample_1
         Field Origin: File
-        Field Type: Node Scalar
+        Field Type: Node Vector
+        Vector Dim: 1
         Field Expression: ['0.2*(x + x^2)^2']
       Field 4:
         Field Name: param_opt
@@ -300,7 +303,8 @@ ANONYMOUS:
         Field Expression: ['(x + x^2)^3']
       Field 7:
         Field Name: target_field
-        Field Type: Node Scalar
+        Field Type: Node Vector
+        Vector Dim: 1
         Field Origin: File
         Field Expression: ['(1.0 + x)^3']
       Side Set Discretizations:
