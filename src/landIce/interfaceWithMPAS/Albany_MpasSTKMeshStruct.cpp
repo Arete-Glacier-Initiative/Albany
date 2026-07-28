@@ -204,6 +204,14 @@ setBulkData (const Teuchos::RCP<const Teuchos_Comm>& comm)
   layers_data.cell.gid = Teuchos::rcp(new LayeredMeshNumbering<GO>(globalTrianglesStride,numLayers,Ordering));
   layers_data.cell.lid = Teuchos::rcp(new LayeredMeshNumbering<LO>(indexToTriangleID.size(),numLayers,Ordering));
 
+  layers_data.node.gid = Teuchos::rcp(new LayeredMeshNumbering<GO>(globalVerticesStride,numLayers+1,Ordering));
+  layers_data.node.lid = Teuchos::rcp(new LayeredMeshNumbering<LO>(indexToVertexID.size(),numLayers+1,Ordering));
+
+  // Side positions of the horizontal (top/bottom) faces of the wedges,
+  // needed by the extruded-parameter gather/scatter machinery.
+  layers_data.top_side_pos = this->meshSpecs[0]->ctd.side_count - 1;
+  layers_data.bot_side_pos = this->meshSpecs[0]->ctd.side_count - 2;
+
   layers_data.dz_ref.resize(numLayers,1.0/numLayers);
 
   metaData->commit();
