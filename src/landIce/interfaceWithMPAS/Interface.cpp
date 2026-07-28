@@ -24,6 +24,7 @@
 #include "Albany_SideSetSTKMeshStruct.hpp"
 #include "Albany_MpasSTKMeshStruct.hpp"
 #include "Albany_Utils.hpp"
+#include "Albany_TpetraThyraUtils.hpp"
 #include "Albany_SolverFactory.hpp"
 
 #include "Albany_GlobalLocalIndexer.hpp"
@@ -157,6 +158,9 @@ void velocity_solver_solve_fo(int nLayers, int globalVerticesStride,
   STKFieldType* thicknessField = meshStruct->metaData->get_field <double> (stk::topology::NODE_RANK, "ice_thickness");
   STKFieldType* dirichletField = meshStruct->metaData->get_field <double> (stk::topology::NODE_RANK, "dirichlet_field");
   STKFieldType* stiffeningFactorLogField = meshStruct->metaData->get_field <double> (stk::topology::NODE_RANK, "stiffening_factor_log");
+  // Volume mu field: present only when mu is registered as a (distributed)
+  // parameter, in which case its nominal values are read from the 3D mesh.
+  STKFieldType* muVolumeField = meshStruct->metaData->get_field <double> (stk::topology::NODE_RANK, "mu");
 
   TEUCHOS_TEST_FOR_EXCEPTION(noupdate_fields.find("surface_height") != noupdate_fields.end(), std::runtime_error,
           "Error! surface_height field needs to be set by MPAS.\n");
@@ -164,6 +168,7 @@ void velocity_solver_solve_fo(int nLayers, int globalVerticesStride,
           "Error! ice_thickness field needs to be set by MPAS.\n");
   bool update_dirichlet = !velocityOnVertices.empty() && (dirichletField != nullptr) && (noupdate_fields.find("dirichlet_field") == noupdate_fields.end());
   bool update_stiffeningFactorLog = !stiffeningFactorData.empty() && (stiffeningFactorLogField != nullptr) && (noupdate_fields.find("stiffening_factor_log") == noupdate_fields.end());
+  bool update_muVolume = !muData.empty() && (muVolumeField != nullptr) && (noupdate_fields.find("mu") == noupdate_fields.end());
 
   for (int j = 0; j < numVertices3D; ++j) {
     int ib = (ordering == 0) * (j % lVertexColumnShift)
@@ -194,6 +199,11 @@ void velocity_solver_solve_fo(int nLayers, int globalVerticesStride,
     if(update_stiffeningFactorLog) {
       double* stiffeningFactorLog = stk::mesh::field_data(*stiffeningFactorLogField, node);
       stiffeningFactorLog[0] = std::log(stiffeningFactorData[ib]);
+    }
+
+    if(update_muVolume) {
+      double* muVolume = stk::mesh::field_data(*muVolumeField, node);
+      muVolume[0] = muData[ib];
     }
 
     double* sol = stk::mesh::field_data(*solutionField, node);
@@ -363,7 +373,11 @@ void velocity_solver_solve_fo(int nLayers, int globalVerticesStride,
     solver = slvrfctry->createSolver(model, Teuchos::null, true);
 
     Teuchos::ParameterList solveParams;
-    solveParams.set("Compute Sensitivities", false);
+    // Compute sensitivities only when the input file selects a Piro sensitivity
+    // method; otherwise the solve behaves exactly as before.
+    const bool computeSensitivities =
+        paramList->sublist("Piro").isParameter("Sensitivity Method");
+    solveParams.set("Compute Sensitivities", computeSensitivities);
 
     Teuchos::Array<Teuchos::RCP<const Thyra::VectorBase<double> > > thyraResponses;
     Teuchos::Array<
@@ -376,6 +390,21 @@ void velocity_solver_solve_fo(int nLayers, int globalVerticesStride,
       if (albanyApp->getResponse(i)->isScalarResponse()) {
         Thyra::ConstDetachedVectorView<double> g(thyraResponses[i]);
         std::cout << std::setprecision(15) << "\nResponse " << i << ": " << g[0] << std::endl;
+      }
+    }
+
+    // Write computed response sensitivities to Matrix Market files, one per
+    // (response, parameter) pair, together with the parameter map (row order
+    // of the values file is the map's gathered order, which depends on the
+    // number of ranks — the map file provides the global ids).
+    for (int i=0; i<thyraSensitivities.size(); i++) {
+      for (int j=0; j<thyraSensitivities[i].size(); j++) {
+        if (Teuchos::nonnull(thyraSensitivities[i][j])) {
+          const auto mv = Albany::getConstTpetraMultiVector(thyraSensitivities[i][j]);
+          const std::string name = "dgdp_" + std::to_string(i) + "_" + std::to_string(j);
+          Albany::writeMatrixMarket(mv, name);
+          Albany::writeMatrixMarket(mv->getMap(), name + "_map");
+        }
       }
     }
 
