@@ -8,6 +8,7 @@
 #include "Albany_ResponseFactory.hpp"
 
 #include "Albany_SolutionAverageResponseFunction.hpp"
+#include "Albany_SolutionWeightedSumResponseFunction.hpp"
 #include "Albany_SolutionTwoNormResponseFunction.hpp"
 #include "Albany_SolutionValuesResponseFunction.hpp"
 #include "Albany_SolutionMaxValueResponseFunction.hpp"
@@ -40,6 +41,11 @@ createResponseFunction(
 
   if (name == "Solution Average") {
     responses.push_back(rcp(new Albany::SolutionAverageResponseFunction(comm)));
+  }
+
+  else if (name == "Solution Weighted Sum") {
+    std::string fileName = responseParams.get<std::string>("Weight Vector File");
+    responses.push_back(rcp(new Albany::SolutionWeightedSumResponseFunction(comm, fileName)));
   }
 
   else if (name == "Solution Two Norm") {
