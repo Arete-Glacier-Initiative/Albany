@@ -41,6 +41,7 @@
 #include <Teuchos_XMLParameterListHelpers.hpp>
 #include <Teuchos_StandardCatchMacros.hpp>
 #include <Thyra_DetachedVectorView.hpp>
+#include <Thyra_ProductMultiVectorBase.hpp>
 #include <Teuchos_YamlParameterListHelpers.hpp>
 
 #include <Teuchos_StackedTimer.hpp>
@@ -405,14 +406,27 @@ void velocity_solver_solve_fo(int nLayers, int globalVerticesStride,
     // Write computed response sensitivities to Matrix Market files, one per
     // (response, parameter) pair, together with the parameter map (row order
     // of the values file is the map's gathered order, which depends on the
-    // number of ranks — the map file provides the global ids).
+    // number of ranks — the map file provides the global ids). Multiple
+    // distributed parameters arrive as one product multivector, with each
+    // parameter's sensitivity in the block at its index.
+    auto writeSensitivity = [](const Teuchos::RCP<const Thyra::MultiVectorBase<double>>& s,
+                               int i, int j) {
+      const auto mv = Albany::getConstTpetraMultiVector(s);
+      const std::string name = "dgdp_" + std::to_string(i) + "_" + std::to_string(j);
+      Albany::writeMatrixMarket(mv, name);
+      Albany::writeMatrixMarket(mv->getMap(), name + "_map");
+    };
     for (int i=0; i<thyraSensitivities.size(); i++) {
       for (int j=0; j<thyraSensitivities[i].size(); j++) {
         if (Teuchos::nonnull(thyraSensitivities[i][j])) {
-          const auto mv = Albany::getConstTpetraMultiVector(thyraSensitivities[i][j]);
-          const std::string name = "dgdp_" + std::to_string(i) + "_" + std::to_string(j);
-          Albany::writeMatrixMarket(mv, name);
-          Albany::writeMatrixMarket(mv->getMap(), name + "_map");
+          const auto pmv = Teuchos::rcp_dynamic_cast<const Thyra::ProductMultiVectorBase<double>>(
+              thyraSensitivities[i][j]);
+          if (Teuchos::nonnull(pmv)) {
+            for (int b=0; b<pmv->productSpace()->numBlocks(); b++)
+              writeSensitivity(pmv->getMultiVectorBlock(b), i, b);
+          } else {
+            writeSensitivity(thyraSensitivities[i][j], i, j);
+          }
         }
       }
     }
