@@ -11,17 +11,20 @@
 
 namespace Albany {
 
+class Application;
+
 /*!
  * \brief Response function representing the weighted sum of the solution
- * values, with the weight vector read from a Matrix Market file (one entry
- * per solution dof). The file is re-read at every evaluation.
+ * values: component eq of the nodal mesh field named in the response params
+ * holds the weight for equation eq at that node. The field is re-read at
+ * every evaluation.
  */
 class SolutionWeightedSumResponseFunction : public ScalarResponseFunction {
 public:
 
   //! Default constructor
-  SolutionWeightedSumResponseFunction(const Teuchos::RCP<const Teuchos_Comm>& comm,
-                                      const std::string& weightsFileName);
+  SolutionWeightedSumResponseFunction(const Teuchos::RCP<const Application>& app,
+                                      const std::string& weightsFieldName);
 
   //! Destructor
   ~SolutionWeightedSumResponseFunction() = default;
@@ -124,13 +127,15 @@ public:
 
 private:
 
-  //! Read the weight vector from file, on the solution vector space
+  //! Lay out the weights field on the solution vector space
   void loadWeights (const Thyra_Vector& x);
 
   void evaluateResponseImpl (const Thyra_Vector& x,
                              Thyra_Vector& g);
 
-  std::string weightsFileName_;
+  Teuchos::RCP<const Application> app_;
+
+  std::string weightsFieldName_;
 
   Teuchos::RCP<Thyra_Vector> w_;
 

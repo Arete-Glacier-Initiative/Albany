@@ -44,8 +44,8 @@ createResponseFunction(
   }
 
   else if (name == "Solution Weighted Sum") {
-    std::string fileName = responseParams.get<std::string>("Weight Vector File");
-    responses.push_back(rcp(new Albany::SolutionWeightedSumResponseFunction(comm, fileName)));
+    std::string fieldName = responseParams.get<std::string>("Weight Field Name");
+    responses.push_back(rcp(new Albany::SolutionWeightedSumResponseFunction(app, fieldName)));
   }
 
   else if (name == "Solution Two Norm") {

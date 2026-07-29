@@ -7,19 +7,20 @@
 
 #include "Albany_SolutionWeightedSumResponseFunction.hpp"
 
+#include "Albany_AbstractDiscretization.hpp"
+#include "Albany_Application.hpp"
 #include "Albany_ThyraUtils.hpp"
-#include "Albany_TpetraThyraUtils.hpp"
-#include "MatrixMarket_Tpetra.hpp"
 #include "Thyra_VectorStdOps.hpp"
 
 namespace Albany
 {
 
 SolutionWeightedSumResponseFunction::
-SolutionWeightedSumResponseFunction(const Teuchos::RCP<const Teuchos_Comm>& comm,
-                                    const std::string& weightsFileName) :
-  ScalarResponseFunction(comm),
-  weightsFileName_(weightsFileName)
+SolutionWeightedSumResponseFunction(const Teuchos::RCP<const Application>& app,
+                                    const std::string& weightsFieldName) :
+  ScalarResponseFunction(app->getComm()),
+  app_(app),
+  weightsFieldName_(weightsFieldName)
 {
   // Nothing to be done here
 }
@@ -218,23 +219,13 @@ evaluate_HessVecProd_pp(
 void SolutionWeightedSumResponseFunction::
 loadWeights (const Thyra_Vector& x)
 {
-  // File row i holds the weight for the solution dof with global id i, so
-  // the file contents are independent of the parallel distribution. The
-  // file is read on a contiguous map and matched to the solution map by
-  // global id (rows without a corresponding dof are ignored).
-  const auto map = getTpetraMap(x.space());
-  Teuchos::RCP<const Tpetra_Map> fileMap;
-  const auto tw =
-      Tpetra::MatrixMarket::Reader<Tpetra_CrsMatrix>::readVectorFile(
-          weightsFileName_, map->getComm(), fileMap);
-  TEUCHOS_TEST_FOR_EXCEPTION(
-      Tpetra_GO(fileMap->getGlobalNumElements()) <= map->getMaxAllGlobalIndex(),
-      std::runtime_error,
-      "Error! Weight vector file '" << weightsFileName_ <<
-      "' has fewer rows than the largest solution dof global id.\n");
-  auto w = Teuchos::rcp(new Tpetra_Vector(map));
-  w->doImport(*tw, Tpetra_Import(fileMap, map), Tpetra::INSERT);
-  w_ = createThyraVector(w);
+  // Component eq of the field holds the weight for equation eq at each node;
+  // the discretization lays it out on the solution space, so the weights are
+  // independent of its internal dof numbering.
+  const auto disc = app_->getDiscretization();
+  w_ = Thyra::createMember(x.space());
+  disc->get_solution_mesh_field_accessor()->fillVector(
+      *w_, weightsFieldName_, disc->getDOFManager(), false);
 }
 
 void SolutionWeightedSumResponseFunction::
