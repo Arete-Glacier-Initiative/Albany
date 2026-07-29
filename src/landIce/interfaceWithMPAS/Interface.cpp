@@ -161,6 +161,9 @@ void velocity_solver_solve_fo(int nLayers, int globalVerticesStride,
   // Volume mu field: present only when mu is registered as a (distributed)
   // parameter, in which case its nominal values are read from the 3D mesh.
   STKFieldType* muVolumeField = meshStruct->metaData->get_field <double> (stk::topology::NODE_RANK, "mu");
+  // Volume bed topography field: present only when a deck requests it (e.g.
+  // the mesh-update evaluators read it when the ice thickness is a parameter).
+  STKFieldType* bedTopographyVolumeField = meshStruct->metaData->get_field <double> (stk::topology::NODE_RANK, "bed_topography");
 
   TEUCHOS_TEST_FOR_EXCEPTION(noupdate_fields.find("surface_height") != noupdate_fields.end(), std::runtime_error,
           "Error! surface_height field needs to be set by MPAS.\n");
@@ -169,6 +172,7 @@ void velocity_solver_solve_fo(int nLayers, int globalVerticesStride,
   bool update_dirichlet = !velocityOnVertices.empty() && (dirichletField != nullptr) && (noupdate_fields.find("dirichlet_field") == noupdate_fields.end());
   bool update_stiffeningFactorLog = !stiffeningFactorData.empty() && (stiffeningFactorLogField != nullptr) && (noupdate_fields.find("stiffening_factor_log") == noupdate_fields.end());
   bool update_muVolume = !muData.empty() && (muVolumeField != nullptr) && (noupdate_fields.find("mu") == noupdate_fields.end());
+  bool update_bedTopographyVolume = !bedTopographyData.empty() && (bedTopographyVolumeField != nullptr) && (noupdate_fields.find("bed_topography") == noupdate_fields.end());
 
   for (int j = 0; j < numVertices3D; ++j) {
     int ib = (ordering == 0) * (j % lVertexColumnShift)
@@ -204,6 +208,11 @@ void velocity_solver_solve_fo(int nLayers, int globalVerticesStride,
     if(update_muVolume) {
       double* muVolume = stk::mesh::field_data(*muVolumeField, node);
       muVolume[0] = muData[ib];
+    }
+
+    if(update_bedTopographyVolume) {
+      double* bedTopography = stk::mesh::field_data(*bedTopographyVolumeField, node);
+      bedTopography[0] = bedTopographyData[ib];
     }
 
     double* sol = stk::mesh::field_data(*solutionField, node);
