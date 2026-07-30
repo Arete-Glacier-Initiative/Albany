@@ -80,6 +80,11 @@ std::vector<int> dirichletNodesIdsDepthInt;
 
 std::set<std::string> noupdate_fields;
 
+// Weights for the Solution Weighted Sum response, in the velocityOnVertices
+// layout. Each solve copies them into the response_weights nodal field, so a
+// driver can change the response weights between solves (no in-tree caller).
+std::vector<double> responseWeightsData;
+
 Teuchos::RCP<Thyra::ResponseOnlyModelEvaluatorBase<double> > solver;
 
 bool keptMesh =false;
@@ -165,6 +170,9 @@ void velocity_solver_solve_fo(int nLayers, int globalVerticesStride,
   // Volume bed topography field: present only when a deck requests it (e.g.
   // the mesh-update evaluators read it when the ice thickness is a parameter).
   STKFieldType* bedTopographyVolumeField = meshStruct->metaData->get_field <double> (stk::topology::NODE_RANK, "bed_topography");
+  // Response weights field: present only when a deck declares it (the Solution
+  // Weighted Sum response reads its weights from it).
+  STKFieldType* responseWeightsField = meshStruct->metaData->get_field <double> (stk::topology::NODE_RANK, "response_weights");
 
   TEUCHOS_TEST_FOR_EXCEPTION(noupdate_fields.find("surface_height") != noupdate_fields.end(), std::runtime_error,
           "Error! surface_height field needs to be set by MPAS.\n");
@@ -174,6 +182,9 @@ void velocity_solver_solve_fo(int nLayers, int globalVerticesStride,
   bool update_stiffeningFactorLog = !stiffeningFactorData.empty() && (stiffeningFactorLogField != nullptr) && (noupdate_fields.find("stiffening_factor_log") == noupdate_fields.end());
   bool update_muVolume = !muData.empty() && (muVolumeField != nullptr) && (noupdate_fields.find("mu") == noupdate_fields.end());
   bool update_bedTopographyVolume = !bedTopographyData.empty() && (bedTopographyVolumeField != nullptr) && (noupdate_fields.find("bed_topography") == noupdate_fields.end());
+  bool update_responseWeights = !responseWeightsData.empty() && (responseWeightsField != nullptr) && (noupdate_fields.find("response_weights") == noupdate_fields.end());
+  TEUCHOS_TEST_FOR_EXCEPTION(update_responseWeights && responseWeightsData.size() != static_cast<size_t>(neq) * numVertices3D, std::runtime_error,
+          "Error! response_weights must hold neq values per 3D vertex.\n");
 
   for (int j = 0; j < numVertices3D; ++j) {
     int ib = (ordering == 0) * (j % lVertexColumnShift)
@@ -214,6 +225,12 @@ void velocity_solver_solve_fo(int nLayers, int globalVerticesStride,
     if(update_bedTopographyVolume) {
       double* bedTopography = stk::mesh::field_data(*bedTopographyVolumeField, node);
       bedTopography[0] = bedTopographyData[ib];
+    }
+
+    if(update_responseWeights) {
+      double* responseWeights = stk::mesh::field_data(*responseWeightsField, node);
+      for (int k = 0; k < neq; ++k)
+        responseWeights[k] = responseWeightsData[j + k * numVertices3D];
     }
 
     double* sol = stk::mesh::field_data(*solutionField, node);
@@ -644,6 +661,10 @@ void velocity_solver_set_physical_parameters(double const& gravity, double const
   //std::cout << "\nMPAS_gravity:" <<MPAS_gravity << " MPAS_rho_ice:" <<MPAS_rho_ice << " MPAS_rho_seawater:" << MPAS_rho_seawater <<
   //    " MPAS_sea_level:" << MPAS_sea_level << " MPAS_dynamic_thickness:" << MPAS_dynamic_thickness <<
   //    " MPAS_ClausiusClapeyoronCoeff:" << MPAS_ClausiusClapeyoronCoeff <<std::endl;
+}
+
+void velocity_solver_set_response_weights(const double* weights, int n) {
+  responseWeightsData.assign(weights, weights + n);
 }
 
 void velocity_solver_extrude_3d_grid(int nLayers, int globalTrianglesStride,
