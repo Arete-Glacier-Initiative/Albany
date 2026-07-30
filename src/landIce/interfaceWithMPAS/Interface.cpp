@@ -388,6 +388,10 @@ void velocity_solver_solve_fo(int nLayers, int globalVerticesStride,
     }
   }
 
+  // Computing sensitivities leaves "Optimization Status" in the Piro list; a
+  // later solve would then skip the state solve and the solution observer.
+  paramList->sublist("Piro").remove("Optimization Status", false);
+
   stk_disc->updateMesh();
   albanyApp->finalSetUp(paramList);
 
